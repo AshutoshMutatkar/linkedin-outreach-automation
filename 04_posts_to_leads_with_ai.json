@@ -1,0 +1,1362 @@
+{
+  "name": "WK4 - Posts to Leads with Pain Points",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "50ba3d2f-c66c-4acb-83e2-e6c08ee4527b",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -2240,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================\n// PHASE 1: PROFILE URLs - EDIT THIS LIST\n// ============================================\nconst profiles = [\n  { profileId: 'adityasriram', profileUrl: 'https://www.linkedin.com/in/adityasriram' },\n  \n  // Add more profiles here - profileId is the username part after /in/\n];\n\n// Output each profile as separate item for the loop\nreturn profiles.map(p => ({ json: p }));"
+      },
+      "id": "28e41fcf-7cd2-4946-9254-747213a6734c",
+      "name": "Profile URLs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2016,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "5cbc684c-02fc-4b99-b54e-b9138457c943",
+      "name": "Loop Profiles",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -1792,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apimaestro~linkedin-profile-posts/runs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"username\": \"{{ $json.profileId }}\",\n  \"page_number\": 1,\n  \"limit\": 2\n}",
+        "options": {}
+      },
+      "id": "f83441d6-1caf-4b40-8c5d-c89dbba799fd",
+      "name": "Apify: Start Posts Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1584,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 60
+      },
+      "id": "8fcd68fe-fb19-4bf1-b36c-6b829057d94d",
+      "name": "Wait 60s Posts",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -1360,
+        304
+      ],
+      "webhookId": "09b3c40c-05d7-479f-af62-8492b533c75c"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Apify: Start Posts Scraper').item.json.data.id }}/dataset/items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3abc2cb2-24a4-497e-b7de-e15ab2ce4b30",
+      "name": "Apify: Get Posts Results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1136,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the posts array from Apify response\nconst posts = $input.all();\nconst profileId = $('Loop Profiles').item.json.profileId;\nconst profileUrl = $('Loop Profiles').item.json.profileUrl;\n\n// Get existing accumulated posts or start fresh\nlet allPosts = [];\ntry {\n  const existingData = $('Accumulate Posts').item.json.allPosts;\n  if (Array.isArray(existingData)) {\n    allPosts = existingData;\n  }\n} catch (e) {\n  // First iteration, start fresh\n}\n\n// Track seen URLs to prevent duplicates\nconst seenUrls = new Set(allPosts.map(p => p.post_url));\n\n// Process each post from Apify response\nfor (const item of posts) {\n  const post = item.json;\n  \n  // Extract post URL\n  let postUrl = post.url || post.postUrl || post.linkedinUrl || post.post_url || '';\n  \n  // Normalize URL - strip query params to prevent duplicates\n  if (postUrl) {\n    try {\n      const urlObj = new URL(postUrl);\n      postUrl = urlObj.origin + urlObj.pathname;\n    } catch (e) {}\n  }\n  \n  // Skip if already seen\n  if (!postUrl || seenUrls.has(postUrl)) continue;\n  seenUrls.add(postUrl);\n  \n  // Extract stats from nested object\n  const stats = post.stats || {};\n  \n  allPosts.push({\n    post_url: postUrl,\n    post_text: post.text || '',\n    post_date: post.posted_at?.date || post.posted_at?.relative || '',\n    likes_count: stats.total_reactions || 0,\n    comments_count: stats.comments || 0,\n    profile_name: profileId,\n    profile_url: profileUrl,\n    processed: false\n  });\n}\n\nreturn [{ json: { allPosts, count: allPosts.length } }];"
+      },
+      "id": "42fd6d6d-ab1e-4345-90e5-6080d7fff509",
+      "name": "Accumulate Posts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -912,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 180
+      },
+      "id": "ccb5dcd0-33d0-48c5-89c6-567939e1b9e6",
+      "name": "Wait 3min Profiles",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -704,
+        304
+      ],
+      "webhookId": "e2144dc4-1167-4b93-8fa8-1bd3ba7536d2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const allPosts = $input.first().json.allPosts || [];\n\nreturn allPosts.map(post => ({\n  json: {\n    post_url: post.post_url || '',\n    post_text: post.post_text || '',\n    post_date: post.post_date || '',\n    likes_count: post.likes_count || 0,\n    comments_count: post.comments_count || 0,\n    profile_name: post.profile_name || '',\n    profile_url: post.profile_url || '',\n    processed: false\n  }\n}));"
+      },
+      "id": "27f13e32-27f3-43fd-889f-16855c20f466",
+      "name": "Prepare Posts Save",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1296,
+        16
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1ZiS7CFj29ib4JVAGLsqBw8gnL7sabV1HSNQlPIDLOV4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1802269446,
+          "mode": "list",
+          "cachedResultName": "Posts_Master ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ZiS7CFj29ib4JVAGLsqBw8gnL7sabV1HSNQlPIDLOV4/edit#gid=1802269446"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {
+            "comments_count": "{{ $json.comments_count }}",
+            "likes_count": "{{ $json.likes_count }}",
+            "post_url": "{{ $json.post_url }}",
+            "post_text": "{{ $json.post_text }}",
+            "post_date": "{{ $json.post_date }}",
+            "profile_name": "{{ $json.profile_name }}",
+            "profile_url": "{{ $json.profile_url }}",
+            "processed": "{{ $json.processed }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "post_url",
+              "displayName": "post_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "post_text",
+              "displayName": "post_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "post_date",
+              "displayName": "post_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "likes_count",
+              "displayName": "likes_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "comments_count",
+              "displayName": "comments_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "profile_name",
+              "displayName": "profile_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "profile_url",
+              "displayName": "profile_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processed",
+              "displayName": "processed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "96a567f3-bda9-483b-b81d-0b6dd03d970b",
+      "name": "Save Posts to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -1008,
+        -16
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get posts from input (coming from Save Posts to Sheet)\nconst items = $input.all();\n\nif (items.length === 0) {\n  return [{ json: { error: 'No posts to process' } }];\n}\n\n// Pass through each post for the loop\nreturn items.map(item => ({ json: item.json }));"
+      },
+      "id": "5e06011b-01c6-443e-ae9a-7e376de97deb",
+      "name": "Phase 2 Start",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -704,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "ac54b631-54ca-491e-a3b7-b8971d41369b",
+      "name": "Loop Posts",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        128,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/harvestapi~linkedin-post-reactions/runs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"posts\": [\"{{ $('Loop Posts').item.json.post_url }}\"],\n  \"maxReactions\": 20\n}",
+        "options": {}
+      },
+      "id": "66bdf505-d9e3-4ab0-b392-4fba68e3b756",
+      "name": "Start Likes Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        928,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Start Likes Scraper').item.json.data.id }}/dataset/items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3133a705-cf60-41e1-b5fe-336b4975b709",
+      "name": "Get Likes Results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1312,
+        -400
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "b69e00d1-da31-450b-a9c4-d5fa053e09d0",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        3760,
+        -64
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL_ID",
+          "name": "Your OpenAI Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Classify this LinkedIn post into ONE pain point category.\n\nPost: {{ $json.data[0].post_text }}\n\nCategories with examples:\n\n- agency_scaling\n  Example: \"We just hit 20 clients and I'm drowning. Hired 2 account managers but onboarding is chaos. How do other agencies handle this growth phase?\"\n  Example: \"The hardest part of running an agency isn't getting clients—it's building systems that don't break when you add more.\"\n\n- creative_fatigue\n  Example: \"I've made 200+ ad variations this month and my brain is fried. Every concept feels recycled. Where do you find fresh creative inspiration?\"\n  Example: \"Client wants 50 new creatives by Friday. I'm staring at Canva completely blank.\"\n\n- time_savings\n  Example: \"Spent 4 hours pulling data from 3 platforms just to build one report. There has to be a better way.\"\n  Example: \"I'm working 12-hour days on tasks that should take 2 hours. Manual work is killing my agency.\"\n\n- reporting_pain\n  Example: \"My client asked why ROAS dropped and I spent 3 hours in spreadsheets trying to figure it out. Still don't have a clear answer.\"\n  Example: \"Connecting Meta, Google Ads, and GA4 data is a nightmare. Nothing matches up.\"\n\n- client_retention\n  Example: \"Lost another client this month. They said they 'didn't see the value.' How do you prove ROI when attribution is broken?\"\n  Example: \"Clients keep leaving after 3 months. What are you doing to keep them longer?\"\n\n- lead_generation\n  Example: \"We deliver great results but have zero pipeline. How are agencies finding new clients in 2024?\"\n  Example: \"Cold outreach isn't working anymore. What's actually generating leads for your agency?\"\n\n- general\n  Use ONLY if none of the above clearly apply.\n\nIf multiple categories fit, choose the PRIMARY pain point.\n\nRespond with ONLY the category name (e.g., \"time_savings\").",
+        "options": {}
+      },
+      "id": "f0025076-e083-4133-889c-4a53e5600799",
+      "name": "AI Classify Pain Point",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        3760,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Add pain point to all leads from this post\nconst leadsData = $('Aggregate All Leads').item.json;\nconst aiResponse = $('AI Classify Pain Point').item.json;\n\n// Extract pain point from AI response\nlet painPoint = 'general';\nif (aiResponse && aiResponse.output) {\n  const output = aiResponse.output.toLowerCase().trim();\n  const validCategories = ['agency_scaling', 'creative_fatigue', 'time_savings', 'reporting_pain', 'client_retention', 'lead_generation', 'general'];\n  \n  for (const cat of validCategories) {\n    if (output.includes(cat)) {\n      painPoint = cat;\n      break;\n    }\n  }\n}\n\n// Add pain point to all leads\nconst leads = leadsData.leads || [];\nconst enrichedLeads = leads.map(lead => ({\n  ...lead,\n  pain_point: painPoint\n}));\n\n// Return as individual items for Google Sheets\nif (enrichedLeads.length === 0) {\n  return [{ json: { error: 'No leads to save', painPoint } }];\n}\n\nreturn enrichedLeads.map(lead => ({ json: lead }));"
+      },
+      "id": "df7ab5b0-b8a5-45e6-9135-977f600b51ec",
+      "name": "Add Pain Point",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4112,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1ZiS7CFj29ib4JVAGLsqBw8gnL7sabV1HSNQlPIDLOV4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 766029589,
+          "mode": "list",
+          "cachedResultName": "Leads_Raw",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ZiS7CFj29ib4JVAGLsqBw8gnL7sabV1HSNQlPIDLOV4/edit#gid=766029589"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "firstName",
+              "displayName": "firstName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lastName",
+              "displayName": "lastName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fullName",
+              "displayName": "fullName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "profileUrl",
+              "displayName": "profileUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "headline",
+              "displayName": "headline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "engagement_type",
+              "displayName": "engagement_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reaction_type",
+              "displayName": "reaction_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "comment_text",
+              "displayName": "comment_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "post_url",
+              "displayName": "post_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "post_text",
+              "displayName": "post_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "profile_name",
+              "displayName": "profile_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "pain_point",
+              "displayName": "pain_point",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "collected_at",
+              "displayName": "collected_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "00b976ca-5efd-4ab2-885f-a47c32a02d90",
+      "name": "Save Leads to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4464,
+        96
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 120
+      },
+      "id": "baa29f87-aefd-454c-9c37-cb750ca445b0",
+      "name": "Wait 2min Posts",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4944,
+        272
+      ],
+      "webhookId": "7bde78f4-d89d-4b69-8c0c-f0d925d5c4ac"
+    },
+    {
+      "parameters": {},
+      "id": "eb0dd64d-f2ea-429c-b011-a63d0ecdf059",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        448,
+        -672
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 90
+      },
+      "id": "91b49deb-63a9-4f21-afdd-0727a3c605cc",
+      "name": "Wait  Apify",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        -304
+      ],
+      "webhookId": "5fcaac2e-c3a9-4ebe-a70a-56c735b93ab7"
+    },
+    {
+      "parameters": {
+        "jsCode": "const postData = $('Loop Posts').item.json;\n\n// Get commenters\nlet commenters = [];\ntry {\n  const commentsRaw = $('Get Comments Results').all();\n  commenters = commentsRaw.map(item => ({\n    linkedinUrl: item.json.actor?.linkedinUrl || '',\n    name: item.json.actor?.name || '',\n    headline: item.json.actor?.position || '',\n    engagement_type: 'comment',\n    comment_text: item.json.commentary || ''\n  })).filter(c => c.linkedinUrl);\n} catch (e) {}\n\n// Get likers\nlet likers = [];\ntry {\n  const likersRaw = $('Get Likes Results').all();\n  likers = likersRaw.map(item => ({\n    linkedinUrl: item.json.actor?.linkedinUrl || '',\n    name: item.json.actor?.name || '',\n    headline: item.json.actor?.position || '',\n    engagement_type: 'like',\n    comment_text: ''\n  })).filter(l => l.linkedinUrl);\n} catch (e) {}\n\n// Dedupe by LinkedIn URL\nconst seen = new Map();\nfor (const person of [...commenters, ...likers]) {\n  const key = person.linkedinUrl.toLowerCase().split('?')[0];\n  if (!seen.has(key)) {\n    seen.set(key, person);\n  }\n}\n\nconst uniqueProfiles = Array.from(seen.values());\n\nif (uniqueProfiles.length === 0) {\n  return [{ json: { skip: true, post_url: postData.post_url } }];\n}\n\n// Output each profile as individual item\nreturn uniqueProfiles.map(p => ({\n  json: {\n    ...p,\n    post_url: postData.post_url,\n    post_text: postData.post_text,\n    profile_name: postData.profile_name\n  }\n}));"
+      },
+      "id": "f25706a7-46a8-4503-aa30-aff4776f2960",
+      "name": "Merge & Dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        -384
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "skip-check",
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6bf1867e-42d0-4854-8eca-aec6f8e08d5b",
+      "name": "Has Profiles?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1728,
+        -592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apimaestro~linkedin-profile-detail/runs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"username\": \"{{ $json.linkedinUrl }}\",\n  \"includeEmail\": true\n}",
+        "options": {}
+      },
+      "id": "855d97ae-ab30-4a7b-b541-fd701dafdc68",
+      "name": "Start Profile Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        -384
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "id": "d21fc75c-5516-4d23-832a-d917f5ccd0e5",
+      "name": "Wait for Profile",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2048,
+        -368
+      ],
+      "webhookId": "profile-wait-1"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Start Profile Scraper').item.json.data.id }}/dataset/items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b8139698-69bb-4adb-9c11-1d89567e820d",
+      "name": "Get Profile Results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2224,
+        -368
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Merge & Dedupe').item.json;\nconst response = $input.first().json;\nconst profile = Array.isArray(response) ? response[0] : response;\n\nlet result = {\n  linkedinUrl: original.linkedinUrl,\n  name: original.name,\n  headline: original.headline,\n  engagement_type: original.engagement_type,\n  comment_text: original.comment_text || '',\n  post_url: original.post_url,\n  post_text: original.post_text,\n  profile_name: original.profile_name,\n  firstName: '',\n  lastName: '',\n  email: '',\n  company: '',\n  location: ''\n};\n\nif (profile && profile.basic_info) {\n  const basic = profile.basic_info;\n  result.firstName = basic.first_name || '';\n  result.lastName = basic.last_name || '';\n  result.name = basic.fullname || original.name;\n  result.email = basic.email || '';\n  result.company = basic.current_company || '';\n  result.headline = basic.headline || original.headline;\n  result.location = basic.location?.full || '';\n}\n\nreturn [{ json: result }];"
+      },
+      "id": "5e695843-65ad-4dae-828f-e6098c4e794d",
+      "name": "Extract Profile Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2384,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "email-check",
+              "leftValue": "={{ $json.email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "28fa0d22-7525-4a9a-b8ea-bf00c63c1d64",
+      "name": "Has Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2560,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apollo.io/api/v1/people/match",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Api-Key",
+              "value": "YOUR_APOLLO_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"linkedin_url\": \"{{ $json.linkedinUrl }}\"\n}",
+        "options": {}
+      },
+      "id": "8513df7b-4725-4649-8cec-04eee2b5783e",
+      "name": "Apollo Enrichment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2768,
+        -272
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Extract Profile Data').item.json;\nconst apolloResponse = $json;\nconst apollo = apolloResponse.person || {};\n\nreturn [{\n  json: {\n    ...lead,\n    email: apollo.email || lead.email || '',\n    firstName: apollo.first_name || lead.firstName,\n    lastName: apollo.last_name || lead.lastName,\n    company: apollo.organization?.name || lead.company,\n    location: apollo.city ? `${apollo.city}, ${apollo.state}` : lead.location\n  }\n}];"
+      },
+      "id": "6ac811e0-e0a8-40b4-9f58-77f787c57abf",
+      "name": "Merge Apollo Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2976,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "options": {}
+      },
+      "id": "ce8871a4-abc6-4eb7-be06-e438983079ec",
+      "name": "Merge Paths",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        3168,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "id": "0bf4397e-457a-41e2-99ec-7a62ae725431",
+      "name": "Aggregate All Leads",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        3472,
+        -368
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Skip path - no profiles found, just pass through for next post\nreturn [{ json: { skipped: true, post_url: $json.post_url } }];"
+      },
+      "id": "0785ac84-ce8c-463b-9c8e-f96830e9afbf",
+      "name": "Skip to Next Post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1936,
+        -624
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/harvestapi~linkedin-post-comments/runs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"posts\": [\"{{ $('Loop Posts').item.json.post_url }}\"],\n  \"profileScraperMode\": \"short\",\n  \"maxComments\": 50\n}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "521f6f21-3143-4b9b-8824-05accaee1b3a",
+      "name": "Start Comments Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        352,
+        -368
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 45
+      },
+      "id": "2a123493-62ab-4087-9236-a143d655585e",
+      "name": "Wait for Comments",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        528,
+        -352
+      ],
+      "webhookId": "comments-wait-1"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Start Comments Scraper').item.json.data.id }}/dataset/items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ac0fe9cf-3adc-4e64-bb76-851e8da46a14",
+      "name": "Get Comments Results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        -320
+      ],
+      "alwaysOutputData": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Profile URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Profile URLs": {
+      "main": [
+        [
+          {
+            "node": "Loop Profiles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Profiles": {
+      "main": [
+        [
+          {
+            "node": "Prepare Posts Save",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Apify: Start Posts Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify: Start Posts Scraper": {
+      "main": [
+        [
+          {
+            "node": "Wait 60s Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 60s Posts": {
+      "main": [
+        [
+          {
+            "node": "Apify: Get Posts Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify: Get Posts Results": {
+      "main": [
+        [
+          {
+            "node": "Accumulate Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accumulate Posts": {
+      "main": [
+        [
+          {
+            "node": "Wait 3min Profiles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 3min Profiles": {
+      "main": [
+        [
+          {
+            "node": "Loop Profiles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Posts Save": {
+      "main": [
+        [
+          {
+            "node": "Save Posts to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Posts to Sheet": {
+      "main": [
+        [
+          {
+            "node": "Phase 2 Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 2 Start": {
+      "main": [
+        [
+          {
+            "node": "Loop Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Posts": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start Comments Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Likes Scraper": {
+      "main": [
+        [
+          {
+            "node": "Wait  Apify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Likes Results": {
+      "main": [
+        [
+          {
+            "node": "Merge & Dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Classify Pain Point",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Classify Pain Point": {
+      "main": [
+        [
+          {
+            "node": "Add Pain Point",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Pain Point": {
+      "main": [
+        [
+          {
+            "node": "Save Leads to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Leads to Sheet": {
+      "main": [
+        [
+          {
+            "node": "Wait 2min Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2min Posts": {
+      "main": [
+        [
+          {
+            "node": "Loop Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait  Apify": {
+      "main": [
+        [
+          {
+            "node": "Get Likes Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge & Dedupe": {
+      "main": [
+        [
+          {
+            "node": "Has Profiles?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Profiles?": {
+      "main": [
+        [
+          {
+            "node": "Skip to Next Post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start Profile Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Profile Scraper": {
+      "main": [
+        [
+          {
+            "node": "Wait for Profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Profile": {
+      "main": [
+        [
+          {
+            "node": "Get Profile Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Profile Results": {
+      "main": [
+        [
+          {
+            "node": "Extract Profile Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Profile Data": {
+      "main": [
+        [
+          {
+            "node": "Has Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Email?": {
+      "main": [
+        [
+          {
+            "node": "Merge Paths",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Apollo Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apollo Enrichment": {
+      "main": [
+        [
+          {
+            "node": "Merge Apollo Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Apollo Data": {
+      "main": [
+        [
+          {
+            "node": "Merge Paths",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Paths": {
+      "main": [
+        [
+          {
+            "node": "Aggregate All Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate All Leads": {
+      "main": [
+        [
+          {
+            "node": "AI Classify Pain Point",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Comments Scraper": {
+      "main": [
+        [
+          {
+            "node": "Wait for Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Comments": {
+      "main": [
+        [
+          {
+            "node": "Get Comments Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Comments Results": {
+      "main": [
+        [
+          {
+            "node": "Start Likes Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip to Next Post": {
+      "main": [
+        [
+          {
+            "node": "Wait 2min Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "dcb8773b-4ed9-41cb-8c64-504dafc47919",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "07ccff49d71cc6b20dddb867ba4ad10dc1f2bd4ad81c28a9330420f0a4ac0b51"
+  },
+  "id": "VqOhpfXLj80xr8Hj",
+  "tags": []
+}

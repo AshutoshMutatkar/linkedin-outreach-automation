@@ -1,0 +1,794 @@
+{
+  "name": "LinkedIn Workflow 1",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "561de388-882d-47a2-b526-7f5c9586f7ac",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        3040,
+        944
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-posts",
+              "leftValue": "={{ $json.postUrls.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "12678c08-cf29-4739-a905-a527edc59b9a",
+      "name": "Has Posts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4832,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/harvestapi~linkedin-post-reactions/runs?token=YOUR_APIFY_API_TOKEN",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"posts\": {{ JSON.stringify($json.postUrls) }},\n  \"maxReactions\": 1000\n}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "03e28008-a987-46ef-ac3b-95feb2ca7d1a",
+      "name": "Start Likes Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5024,
+        768
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "amount": 180
+      },
+      "id": "b31f75a0-020c-4558-b5ac-0414c1a367ed",
+      "name": "Wait for Likes",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        5264,
+        768
+      ],
+      "webhookId": "8e99ace0-3fd8-44cf-905b-12f3946ec532"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Start Likes Scraper').item.json.data.id }}/dataset/items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e64f7529-6802-426f-9829-ef406d069dc2",
+      "name": "Get Likes Results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5504,
+        768
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/harvestapi~linkedin-post-comments/runs?token=YOUR_APIFY_API_TOKEN",
+        "sendQuery": true,
+        "specifyQuery": "=keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"posts\": {{ JSON.stringify($('Extract Post URLs1').first().json.postUrls) }},\n  \"profileScraperMode\": \"short\",\n  \"maxComments\": 1000\n}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "e5a63060-15d2-472a-a2aa-14b3530ac930",
+      "name": "Start Comments Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5728,
+        768
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "amount": 300
+      },
+      "id": "032af30a-5692-41e9-96c3-f6e04ac59c24",
+      "name": "Wait for Comments",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        5984,
+        768
+      ],
+      "webhookId": "8e99ace0-3fd8-44cf-905b-12f3946ec532"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Start Comments Scraper').item.json.data.id }}/dataset/items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e7e86280-e8ae-4db5-ba0a-7b954fbb0c26",
+      "name": "Get Comments Results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6224,
+        768
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const extractData = $('Extract Post URLs1').first().json;\nconst accountConfig = extractData.accountConfig;\nconst batchId = 'batch_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);\n\nreturn [{\n  json: {\n    batch_id: batchId,\n    collected_at: new Date().toISOString(),\n    account_name: accountConfig.name,\n    account_type: accountConfig.type,\n    linkedin_url: accountConfig.linkedinUrl,\n    profile_id: accountConfig.profileId,\n    raw_json: JSON.stringify({\n      posts: [],\n      likes: [],\n      comments: [],\n      views: []\n    }),\n    posts_count: 0,\n    likes_count: 0,\n    comments_count: 0,\n    processed: '',\n    processed_at: '',\n    leads_extracted: ''\n  }\n}];"
+      },
+      "id": "400812a8-4343-4b83-a09d-3487e4d8016c",
+      "name": "No Posts - Empty Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5072,
+        1088
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "5f0a1564-ebc1-4965-921b-72e8b5c30849",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        6704,
+        880
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0202b5b4-6584-41e2-bf4e-c2f6088f041a",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3792,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "96e099c2-c94e-476e-ae53-3d269e028264",
+      "name": "Schedule Trigger1",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        3152,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      type: \"founder\",\n      name: \"Aditya Sriram\",\n      linkedinUrl: \"https://www.linkedin.com/in/adityasriram/\",\n      profileId: \"adityasriram\"\n    }\n  }\n];"
+      },
+      "id": "dce380f8-052d-4a5d-b68b-28633c49efee",
+      "name": "LinkedIn Accounts Config1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        944
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 3,
+        "options": {}
+      },
+      "id": "d5622bb6-ee6b-4877-b465-2782e512994d",
+      "name": "Process Each Account1",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        3632,
+        944
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apimaestro~linkedin-profile-posts/runs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"username\": \"{{ $json.profileId }}\",\n  \"page_number\": 1,\n  \"limit\": 1\n}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "45bfe3cb-3b68-40c0-8c34-d526adfcb757",
+      "name": "Apify: Start Posts Scraper1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3888,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 45
+      },
+      "id": "86fc1759-a9da-4f31-90ce-ed14c2c06972",
+      "name": "Wait for Posts Scraper1",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4128,
+        400
+      ],
+      "webhookId": "67d062f6-69da-446f-b2be-fea9b51027e4"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Apify: Start Posts Scraper1').item.json.data.id }}/dataset/items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "YOUR_APIFY_API_TOKEN"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5fe4257f-b06e-4233-a437-cc951c6ac6f6",
+      "name": "Apify: Get Posts Results1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4352,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const accountConfig = $('Process Each Account1').item.json;\n\nreturn [{\n  json: {\n    accountConfig: accountConfig,\n    posts: [],\n    postUrls: [\"https://www.linkedin.com/posts/adityasriram_introducing-gomarble-ai-the-ai-agent-for-activity-7381690503181889536-vC65\"],\n    postsCount: 1\n  }\n}];"
+      },
+      "id": "4dcf04d0-4bfe-4a54-84f6-dbee018f1295",
+      "name": "Extract Post URLs1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4512,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const extractData = $('Extract Post URLs1').first().json;\nconst accountConfig = extractData.accountConfig;\nconst posts = extractData.posts;\n\nlet likesData = [];\ntry {\n  const likesRaw = $('Get Likes Results').all();\n  likesData = likesRaw.map(item => {\n    const actor = item.json.actor || {};\n    return {\n      name: actor.name || '',\n      profileUrl: actor.linkedinUrl || '',\n      headline: actor.position || '',\n      postUrl: item.json.query?.post || '',\n      engagementType: 'like'\n    };\n  }).filter(l => l.profileUrl);\n} catch (e) {\n  likesData = [];\n}\n\nlet commentsData = [];\ntry {\n  const commentsRaw = $('Get Comments Results').all();\n  const seenCommentIds = new Set();\n  \n  commentsData = commentsRaw\n    .filter(item => {\n      const commentId = item.json.id;\n      if (!commentId || seenCommentIds.has(commentId)) {\n        return false;\n      }\n      seenCommentIds.add(commentId);\n      return true;\n    })\n    .map(item => {\n      const actor = item.json.actor || {};\n      return {\n        authorName: actor.name || '',\n        authorProfileUrl: actor.linkedinUrl || '',\n        authorHeadline: actor.position || '',\n        text: item.json.commentary || '',\n        postUrl: item.json.query?.post || '',\n        engagementType: 'comment'\n      };\n    })\n    .filter(c => c.authorProfileUrl);\n} catch (e) {\n  commentsData = [];\n}\n\nconst batchId = 'batch_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);\nconst collectedAt = new Date().toISOString();\nconst MAX_CHARS = 45000;\nconst output = [];\n\nconst fullData = { posts: posts, likes: likesData, comments: commentsData, views: [] };\nconst fullJson = JSON.stringify(fullData);\n\nif (fullJson.length <= MAX_CHARS) {\n  output.push({\n    json: {\n      batch_id: batchId,\n      part_number: 1,\n      total_parts: 1,\n      collected_at: collectedAt,\n      account_name: accountConfig.name,\n      account_type: accountConfig.type,\n      linkedin_url: accountConfig.linkedinUrl,\n      profile_id: accountConfig.profileId,\n      raw_json: fullJson,\n      posts_count: posts.length,\n      likes_count: likesData.length,\n      comments_count: commentsData.length,\n      processed: '',\n      processed_at: '',\n      leads_extracted: ''\n    }\n  });\n} else {\n  const chunks = [];\n  let currentChunk = { posts: posts, likes: [], comments: [], views: [] };\n  let currentSize = JSON.stringify(currentChunk).length;\n  \n  for (const like of likesData) {\n    const likeSize = JSON.stringify(like).length + 1;\n    if (currentSize + likeSize > MAX_CHARS && currentChunk.likes.length > 0) {\n      chunks.push(currentChunk);\n      currentChunk = { posts: [], likes: [], comments: [], views: [] };\n      currentSize = JSON.stringify(currentChunk).length;\n    }\n    currentChunk.likes.push(like);\n    currentSize += likeSize;\n  }\n  \n  for (const comment of commentsData) {\n    const commentSize = JSON.stringify(comment).length + 1;\n    if (currentSize + commentSize > MAX_CHARS && (currentChunk.likes.length > 0 || currentChunk.comments.length > 0)) {\n      chunks.push(currentChunk);\n      currentChunk = { posts: [], likes: [], comments: [], views: [] };\n      currentSize = JSON.stringify(currentChunk).length;\n    }\n    currentChunk.comments.push(comment);\n    currentSize += commentSize;\n  }\n  \n  if (currentChunk.likes.length > 0 || currentChunk.comments.length > 0) {\n    chunks.push(currentChunk);\n  }\n  \n  const totalParts = chunks.length;\n  for (let i = 0; i < chunks.length; i++) {\n    output.push({\n      json: {\n        batch_id: batchId,\n        part_number: i + 1,\n        total_parts: totalParts,\n        collected_at: collectedAt,\n        account_name: accountConfig.name,\n        account_type: accountConfig.type,\n        linkedin_url: accountConfig.linkedinUrl,\n        profile_id: accountConfig.profileId,\n        raw_json: JSON.stringify(chunks[i]),\n        posts_count: i === 0 ? posts.length : 0,\n        likes_count: chunks[i].likes.length,\n        comments_count: chunks[i].comments.length,\n        processed: '',\n        processed_at: '',\n        leads_extracted: ''\n      }\n    });\n  }\n}\n\nreturn output;"
+      },
+      "id": "08063787-d058-4277-b51b-cbbe02438043",
+      "name": "Aggregate Account Data1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6464,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1yAOahLblL7bEYVjNlC7aWT3HlwjbWVhfOF7NN4ZljTw",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "RawEngagementData",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "batch_id",
+              "displayName": "batch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "collected_at",
+              "displayName": "collected_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "account_name",
+              "displayName": "account_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "account_type",
+              "displayName": "account_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "linkedin_url",
+              "displayName": "linkedin_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "profile_id",
+              "displayName": "profile_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "raw_json",
+              "displayName": "raw_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "posts_count",
+              "displayName": "posts_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "likes_count",
+              "displayName": "likes_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "comments_count",
+              "displayName": "comments_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "processed",
+              "displayName": "processed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "leads_extracted",
+              "displayName": "leads_extracted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "cf920474-08a8-4f2e-b56b-a91e030647d4",
+      "name": "Store Raw Data in Sheets1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        6944,
+        880
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## LinkedIn Data Collector (Fixed)\n\n**Flow:**\n1. Get posts for account\n2. Batch ALL post URLs to Likes scraper\n3. Batch ALL post URLs to Comments scraper  \n4. Combine all data\n5. Save to Sheets\n6. Next account\n\n**Key Fix:** No more per-post loop!\nAll posts processed in batch calls.",
+        "height": 280,
+        "width": 320,
+        "color": 5
+      },
+      "id": "5049987a-7ada-4ef7-a27b-eb9244fd34ca",
+      "name": "Instructions1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3264,
+        1232
+      ],
+      "id": "7e49344d-4ed0-4548-b080-c15b18f8a126",
+      "name": "HTTP Request2"
+    }
+  ],
+  "pinData": {
+    "Manual Trigger": [
+      {
+        "json": {}
+      }
+    ]
+  },
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "LinkedIn Accounts Config1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Posts?": {
+      "main": [
+        [
+          {
+            "node": "Start Likes Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Posts - Empty Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Likes Scraper": {
+      "main": [
+        [
+          {
+            "node": "Wait for Likes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Likes": {
+      "main": [
+        [
+          {
+            "node": "Get Likes Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Likes Results": {
+      "main": [
+        [
+          {
+            "node": "Start Comments Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Comments Scraper": {
+      "main": [
+        [
+          {
+            "node": "Wait for Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Comments": {
+      "main": [
+        [
+          {
+            "node": "Get Comments Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Comments Results": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Account Data1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No Posts - Empty Batch": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Store Raw Data in Sheets1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn Accounts Config1": {
+      "main": [
+        [
+          {
+            "node": "Process Each Account1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Each Account1": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract Post URLs1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify: Start Posts Scraper1": {
+      "main": [
+        [
+          {
+            "node": "Wait for Posts Scraper1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Posts Scraper1": {
+      "main": [
+        [
+          {
+            "node": "Apify: Get Posts Results1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify: Get Posts Results1": {
+      "main": [
+        []
+      ]
+    },
+    "Extract Post URLs1": {
+      "main": [
+        [
+          {
+            "node": "Has Posts?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Account Data1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Raw Data in Sheets1": {
+      "main": [
+        [
+          {
+            "node": "Process Each Account1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "dc0e4fe1-6101-4954-9d7c-805d4181cf5a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "07ccff49d71cc6b20dddb867ba4ad10dc1f2bd4ad81c28a9330420f0a4ac0b51"
+  },
+  "id": "5g1sCzL9FdrWovKL",
+  "tags": []
+}

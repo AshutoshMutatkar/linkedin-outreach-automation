@@ -1,0 +1,708 @@
+{
+  "name": "Linkedin Workflow 3",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "26a6fe89-b619-4632-86ab-08953ca30611",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -704,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1yAOahLblL7bEYVjNlC7aWT3HlwjbWVhfOF7NN4ZljTw",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ProcessedLeads",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "b50f9e7f-682f-4832-8f04-f3d48e59dd4d",
+      "name": "Read ProcessedLeads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -400,
+        -160
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1yAOahLblL7bEYVjNlC7aWT3HlwjbWVhfOF7NN4ZljTw",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "OutreachLog",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "c5b8e5af-6fc3-4a61-ac0d-bc5c5bf7ff12",
+      "name": "Read OutreachLog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -192,
+        -160
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Filter leads that haven't been contacted AND are not existing clients\nconst processedLeads = $('Read ProcessedLeads').all();\nconst outreachLog = $('Read OutreachLog').all();\nconst clientList = $input.all();\n\n// Build set of already contacted lead_ids\nconst contactedLeadIds = new Set();\nfor (const item of outreachLog) {\n  if (item.json.lead_id) {\n    contactedLeadIds.add(item.json.lead_id);\n  }\n}\n\n// Build set of existing client emails (lowercase for matching)\nconst clientEmails = new Set();\nfor (const item of clientList) {\n  if (item.json.client_email) {\n    clientEmails.add(item.json.client_email.toLowerCase().trim());\n  }\n}\n\n// Filter to uncontacted leads who are NOT existing clients\nconst validLeads = [];\nfor (const item of processedLeads) {\n  const lead = item.json;\n  if (!lead.lead_id) continue;\n  if (contactedLeadIds.has(lead.lead_id)) continue;\n  if (lead.email && clientEmails.has(lead.email.toLowerCase().trim())) continue;\n  validLeads.push({ json: lead });\n}\n\nreturn validLeads;"
+      },
+      "id": "aad74d3e-8a58-4dea-b94a-0a456232db45",
+      "name": "Filter Uncontacted Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generate personalized messages for each lead\nconst leads = $input.all();\n\nreturn leads.map(item => {\n  const lead = item.json;\n  \n  // Determine engagement action text\n  const engagementAction = lead.engagement_type === 'comment' ? 'commented on' : 'liked';\n  \n  // LinkedIn DM message (for manual copy-paste)\n  const linkedinMessage = `Hi ${lead.first_name || 'there'},\n\nI'm Aditya, founder of GoMarble.\n\nI noticed you ${engagementAction} our recent post - thanks for the engagement!\n\nWe just launched GoMarble AI - it lets you chat with your Meta, Google, GA4, and Shopify accounts to get instant marketing insights.\n\nWould love for you to try it: https://gomarble.ai\n\nHappy to answer any questions!\n\nCheers,\nAditya`;\n\n  // Email message (for automated sending)\n  const emailSubject = `Quick question, ${lead.first_name || 'there'}`;\n  \n  const emailBody = `Hi ${lead.first_name || 'there'},\n\nI'm Aditya, founder of GoMarble. I noticed you engaged with our recent LinkedIn post about GoMarble AI - thanks for that!\n\nWe built GoMarble AI to let marketers chat with their Meta, Google, GA4, and Shopify accounts. No more dashboard hopping or manual reports.\n\nWould love for you to try it: https://gomarble.ai\n\nAny questions, just reply to this email.\n\nCheers,\nAditya\nFounder, GoMarble`;\n\n  return {\n    json: {\n      ...lead,\n      linkedin_message: linkedinMessage,\n      email_subject: emailSubject,\n      email_body: emailBody,\n      has_email: !!(lead.email && lead.email.trim() !== '')\n    }\n  };\n});"
+      },
+      "id": "de94ca67-fc28-4027-ba35-d30688300e31",
+      "name": "Generate Personalized Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-email",
+              "leftValue": "={{ $json.has_email }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8975c979-f784-4e22-894f-8b991ffdf813",
+      "name": "Has Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ $json.email_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.email_body }}",
+        "options": {}
+      },
+      "id": "417f8928-e5a2-49c0-ad36-0453f06edc47",
+      "name": "Send Email via Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1088,
+        -304
+      ],
+      "webhookId": "90608c72-3f04-4d8d-9056-f5ca0180221d",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Your Gmail Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prepare outreach log entry for leads WITH email (email sent)\nconst lead = $('Has Email?').item.json;\n\nreturn [{\n  json: {\n    lead_id: lead.lead_id,\n    full_name: lead.full_name,\n    profile_url: lead.profile_url,\n    email: lead.email || '',\n    linkedin_dm_status: 'pending_manual',\n    linkedin_dm_sent_at: '',\n    linkedin_message_used: lead.linkedin_message,\n    email_status: 'sent',\n    email_sent_at: new Date().toISOString(),\n    email_message_used: lead.email_body,\n    workflow_used: '3A',\n    created_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "a8770a65-3ce1-43f7-917f-b1328ecfc42b",
+      "name": "Prep Log (Email Sent)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prepare outreach log entry for leads WITHOUT email\nconst lead = $json;\n\nreturn [{\n  json: {\n    lead_id: lead.lead_id,\n    full_name: lead.full_name,\n    profile_url: lead.profile_url,\n    email: '',\n    linkedin_dm_status: 'pending_manual',\n    linkedin_dm_sent_at: '',\n    linkedin_message_used: lead.linkedin_message,\n    email_status: 'no_email',\n    email_sent_at: '',\n    email_message_used: '',\n    workflow_used: '3A',\n    created_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "61c76638-f21b-46ce-a8a7-ea81d6d7ef61",
+      "name": "Prep Log (No Email)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        -64
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a7fbe813-673e-4cae-bbc6-68d5c37a1e5e",
+      "name": "Merge Logs",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1552,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1yAOahLblL7bEYVjNlC7aWT3HlwjbWVhfOF7NN4ZljTw",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "OutreachLog",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $json.lead_id }}",
+            "created_at": "={{ $json.created_at }}",
+            "full_name  ": "={{ $json.full_name }}",
+            "profile_url  ": "={{ $json.profile_url }}",
+            "email  ": "={{ $json.email }}",
+            "linkedin_dm_status  ": "={{ $json.linkedin_dm_status }}",
+            "linkedin_dm_sent_at  ": "={{ $json.linkedin_dm_sent_at }}",
+            "linkedin_message_used  ": "={{ $json.linkedin_message_used }}",
+            "email_status  ": "={{ $json.email_status }}",
+            "workflow_used  ": "={{ $json.workflow_used }}",
+            "email_message_used  ": "={{ $json.email_message_used }}",
+            "email_sent_at  ": "={{ $json.email_sent_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "full_name  ",
+              "displayName": "full_name  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "profile_url  ",
+              "displayName": "profile_url  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email  ",
+              "displayName": "email  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "linkedin_dm_status  ",
+              "displayName": "linkedin_dm_status  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "linkedin_dm_sent_at  ",
+              "displayName": "linkedin_dm_sent_at  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "linkedin_message_used  ",
+              "displayName": "linkedin_message_used  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email_status  ",
+              "displayName": "email_status  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email_sent_at  ",
+              "displayName": "email_sent_at  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email_message_used  ",
+              "displayName": "email_message_used  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "workflow_used  ",
+              "displayName": "workflow_used  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "b148b013-b440-4d7d-85ac-f8624b7a288f",
+      "name": "Save to OutreachLog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        -176
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1yAOahLblL7bEYVjNlC7aWT3HlwjbWVhfOF7NN4ZljTw",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "LinkedIn_Manual_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "created_at": "={{ $json.created_at }}",
+            "lead_id ": "={{ $json.lead_id }}",
+            "full_name  ": "={{ $json.full_name }}",
+            "profile_url  ": "={{ $json.profile_url }}",
+            "linkedin_message  ": "={{ $json.linkedin_message }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "lead_id ",
+              "displayName": "lead_id ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "full_name  ",
+              "displayName": "full_name  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "profile_url  ",
+              "displayName": "profile_url  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "linkedin_message  ",
+              "displayName": "linkedin_message  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "dm_sent  ",
+              "displayName": "dm_sent  ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "dm_sent_at ",
+              "displayName": "dm_sent_at ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "18aa76af-215e-4644-902a-738fdf585d1c",
+      "name": "Save to LinkedIn Manual Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1984,
+        -176
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Workflow 3A: Manual LinkedIn DM + Automated Email\n\n**Flow:**\n1. Read ProcessedLeads + OutreachLog\n2. Filter to uncontacted leads only\n3. Generate personalized messages\n4. If email exists → Send via Gmail\n5. Log all outreach to OutreachLog\n6. Save LinkedIn messages to Manual Queue sheet\n\n**Manual LinkedIn Process:**\n- Go to LinkedIn_Manual_Queue sheet\n- Click profile_url to open LinkedIn\n- Copy linkedin_message\n- Send DM manually\n- Mark dm_sent = 'true' and add timestamp\n\n**Gmail Credential Required:**\nUpdate 'Send Email via Gmail' node with your Gmail OAuth2 credential",
+        "height": 380,
+        "width": 340,
+        "color": 5
+      },
+      "id": "47c20dfd-deeb-430b-ab08-1b3680ce8d13",
+      "name": "Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -960
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1yAOahLblL7bEYVjNlC7aWT3HlwjbWVhfOF7NN4ZljTw",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 649085177,
+          "mode": "list",
+          "cachedResultName": "ClientList",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1yAOahLblL7bEYVjNlC7aWT3HlwjbWVhfOF7NN4ZljTw/edit#gid=649085177"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "client_email",
+              "lookupValue": "Is Not Empty"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        16,
+        -176
+      ],
+      "id": "533d467b-93ce-470d-b9c3-5b98d7e34008",
+      "name": "Read ClientList",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.lemlist",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        -560
+      ],
+      "id": "267dccde-88e0-4cb6-813c-db2348efafa9",
+      "name": "Create a lead",
+      "credentials": {
+        "lemlistApi": {
+          "id": "YOUR_LEMLIST_CREDENTIAL_ID",
+          "name": "Your Lemlist Account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read ProcessedLeads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read ProcessedLeads": {
+      "main": [
+        [
+          {
+            "node": "Read OutreachLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read OutreachLog": {
+      "main": [
+        [
+          {
+            "node": "Read ClientList",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Uncontacted Leads": {
+      "main": [
+        [
+          {
+            "node": "Generate Personalized Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Personalized Messages": {
+      "main": [
+        [
+          {
+            "node": "Has Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Email?": {
+      "main": [
+        [
+          {
+            "node": "Send Email via Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prep Log (No Email)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email via Gmail": {
+      "main": [
+        [
+          {
+            "node": "Prep Log (Email Sent)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Log (Email Sent)": {
+      "main": [
+        [
+          {
+            "node": "Merge Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Log (No Email)": {
+      "main": [
+        [
+          {
+            "node": "Merge Logs",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Logs": {
+      "main": [
+        [
+          {
+            "node": "Save to OutreachLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to OutreachLog": {
+      "main": [
+        [
+          {
+            "node": "Save to LinkedIn Manual Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read ClientList": {
+      "main": [
+        [
+          {
+            "node": "Filter Uncontacted Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "c8ee7ac9-0d5e-488f-a061-d43fdd9a7303",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "07ccff49d71cc6b20dddb867ba4ad10dc1f2bd4ad81c28a9330420f0a4ac0b51"
+  },
+  "id": "mIBsiPsEuPE8WpfW",
+  "tags": []
+}

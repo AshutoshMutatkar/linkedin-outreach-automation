@@ -1,0 +1,535 @@
+{
+  "name": "WK4b - Lead Personalization + Lemlist",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "6679c294-702a-462f-980e-c58366681bbb",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -2016,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================\n// CONFIGURATION - EDIT THESE VALUES\n// ============================================\n\nconst config = {\n  // Google Sheet ID (shared with workflow 4a)\n  googleSheetId: '1ZiS7CFj29ib4JVAGLsqBw8gnL7sabV1HSNQlPIDLOV4',\n  \n  // Lemlist Campaign IDs by pain point\n  // Replace with your actual campaign IDs when ready\n  campaigns: {\n    agency_scaling: 'cam_REPLACE_AGENCY_ID',\n    creative_fatigue: 'cam_REPLACE_CREATIVE_ID',\n    time_savings: 'cam_REPLACE_TIME_ID',\n    reporting_pain: 'cam_REPLACE_REPORTING_ID',\n    client_retention: 'cam_REPLACE_RETENTION_ID',\n    lead_generation: 'cam_REPLACE_LEADGEN_ID',\n    general: 'cam_REPLACE_DEFAULT_ID'\n  }\n};\n\nreturn [{ json: config }];"
+      },
+      "id": "7b7cf7a1-82b9-4c93-98f0-b675bffc23ff",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1792,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1ZiS7CFj29ib4JVAGLsqBw8gnL7sabV1HSNQlPIDLOV4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads_Raw",
+          "mode": "list",
+          "cachedResultName": "Leads_Raw"
+        },
+        "options": {}
+      },
+      "id": "567e2104-5e5c-4011-bde3-708c8a6d0ae3",
+      "name": "Read Leads_Raw",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -1568,
+        80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1ZiS7CFj29ib4JVAGLsqBw8gnL7sabV1HSNQlPIDLOV4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ExistingClients",
+          "mode": "list",
+          "cachedResultName": "ExistingClients"
+        },
+        "options": {}
+      },
+      "id": "7fe46af0-8449-46f9-ad01-b815b9cea96e",
+      "name": "Read ExistingClients",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -1344,
+        80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1ZiS7CFj29ib4JVAGLsqBw8gnL7sabV1HSNQlPIDLOV4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "OutreachLog",
+          "mode": "list",
+          "cachedResultName": "OutreachLog"
+        },
+        "options": {}
+      },
+      "id": "8f08e294-014c-40e1-b9e3-e3ae6297956c",
+      "name": "Read OutreachLog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -1120,
+        80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deduplicate leads, exclude existing clients, exclude already contacted\nconst allLeads = $('Read Leads_Raw').all().map(item => item.json);\nconst clients = $('Read ExistingClients').all().map(item => (item.json.email || '').toLowerCase().trim());\nconst alreadyContacted = $('Read OutreachLog').all().map(item => (item.json.email || '').toLowerCase().trim());\n\nconst clientSet = new Set(clients);\nconst contactedSet = new Set(alreadyContacted);\nconst emailMap = new Map();\n\nfor (const lead of allLeads) {\n  const email = (lead.email || '').toLowerCase().trim();\n  \n  // Skip if no email\n  if (!email) continue;\n  // Skip if already in our output (dedupe)\n  if (emailMap.has(email)) continue;\n  // Skip if existing client\n  if (clientSet.has(email)) continue;\n  // Skip if already contacted\n  if (contactedSet.has(email)) continue;\n  \n  emailMap.set(email, lead);\n}\n\nconst uniqueLeads = Array.from(emailMap.values());\n\nif (uniqueLeads.length === 0) {\n  return [{ json: { _noLeads: true, message: 'No new leads to process' } }];\n}\n\nreturn uniqueLeads.map(lead => ({ json: lead }));"
+      },
+      "id": "3d9708d0-3fa3-4bef-9df5-71288a1e5acb",
+      "name": "Dedupe + Exclude",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -896,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "has_leads",
+              "leftValue": "={{ $json._noLeads }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2c83ab56-58c0-42b6-befb-18b567c12a04",
+      "name": "Has New Leads?",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "has_email",
+              "leftValue": "={{ $json.email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "isNotEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "eb42aa03-cf43-4ec2-923c-40f693e5408d",
+      "name": "Has Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1ZiS7CFj29ib4JVAGLsqBw8gnL7sabV1HSNQlPIDLOV4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads_No_Email",
+          "mode": "list",
+          "cachedResultName": "Leads_No_Email"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "8a87591e-7f71-4a0c-acf9-19a0d2dbb87a",
+      "name": "Save No-Email",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -224,
+        272
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "options": {
+          "temperature": 0.7
+        }
+      },
+      "id": "5d0aeddc-671f-4c93-a9ce-aed360c4c63e",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        304
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL_ID",
+          "name": "Your OpenAI Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an expert cold email copywriter for GoMarble AI, a marketing intelligence platform. Your job is to write personalized outreach emails that are catchy yet professional.\n\n## LEAD INFORMATION\n- Name: {{ $json.firstName }} {{ $json.lastName }}\n- Full Name: {{ $json.fullName }}\n- Company: {{ $json.company }}\n- Job Title: {{ $json.headline }}\n- Pain Point: {{ $json.pain_point }}\n- Their Comment: {{ $json.comment_text }}\n- Post They Engaged With: {{ $json.post_text }}\n- Engagement Type: {{ $json.engagement_type }}\n\n## GOMARBLE AI FEATURES TO MATCH\nBased on the pain point, here are the relevant features:\n\n**agency_scaling**: Multi-platform integrations (Google Ads, Facebook, LinkedIn, TikTok, Shopify, GA4), Scheduled automated reports, Community templates for quick setup\n\n**creative_fatigue**: Creative Analysis prefill prompts, AI-powered insights that find patterns humans miss, Remix templates from community gallery\n\n**time_savings**: Conversational AI reports (just ask in plain English), One-click Prefill Prompts for instant analysis, No more manual data pulling\n\n**reporting_pain**: All platforms in one place, Custom branded themes, Scheduled email delivery to clients, Professional report templates\n\n**client_retention**: White-label branded reports, Automated scheduled delivery, Community templates that impress clients\n\n**lead_generation**: AI marketing intelligence that finds opportunities, Comprehensive analytics across all channels\n\n**general**: Conversational AI for marketing reports, Multi-platform data in one place\n\n## YOUR TASK\nWrite 3 email variants (A, B, C) for A/B testing. Each email should:\n1. Be 2-3 sentences max in the body\n2. Have a catchy subject line (under 50 characters)\n3. Reference something specific about them (company, role, or their comment if available)\n4. Connect their pain point to a specific GoMarble feature\n5. End with a soft CTA (no hard sell)\n6. Tone: Mix of casual and professional - like a knowledgeable friend, not a salesperson\n\n## OUTPUT FORMAT (strict JSON)\n{\n  \"email_subject_a\": \"subject line A\",\n  \"email_body_a\": \"body A\",\n  \"email_subject_b\": \"subject line B\",\n  \"email_body_b\": \"body B\",\n  \"email_subject_c\": \"subject line C\",\n  \"email_body_c\": \"body C\",\n  \"matched_features\": \"list of 2-3 features matched to their pain point\"\n}\n\nRespond with ONLY the JSON object, no markdown or explanation.",
+        "options": {}
+      },
+      "id": "c0cf25db-5605-48c3-90cc-42769f456bc3",
+      "name": "AI Personalize Email",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        -224,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse AI response and merge with lead data\nconst lead = $('Has Email?').item.json;\nconst aiResponse = $('AI Personalize Email').item.json;\n\n// Extract JSON from AI response\nlet emailData = {};\ntry {\n  let output = aiResponse.output || '';\n  \n  // Clean up markdown if present\n  output = output.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n  \n  emailData = JSON.parse(output);\n} catch (e) {\n  // Fallback if parsing fails\n  const firstName = lead.firstName || lead.fullName?.split(' ')[0] || 'there';\n  const painPointReadable = (lead.pain_point || 'marketing reporting').replace(/_/g, ' ');\n  \n  emailData = {\n    email_subject_a: `Quick question about ${lead.company || 'your agency'}`,\n    email_body_a: `Hey ${firstName}, saw you engaging with content about marketing challenges. We built GoMarble AI to solve exactly that - AI-powered reports in seconds instead of hours. Worth a quick look?`,\n    email_subject_b: `${firstName}, this might help`,\n    email_body_b: `I noticed you're interested in ${painPointReadable}. GoMarble lets you ask questions in plain English and get instant insights across all your ad platforms. Curious?`,\n    email_subject_c: `Saving agencies 4+ hours/week`,\n    email_body_c: `Hi ${firstName}, agencies using GoMarble are cutting their reporting time by 80%. If manual data pulling is eating your week, might be worth 5 minutes to check it out.`,\n    matched_features: 'Conversational AI reports, Multi-platform integration'\n  };\n}\n\n// Get campaign mapping from config\nconst config = $('Config').item.json;\nconst painPoint = (lead.pain_point || 'general').toLowerCase();\nconst campaignId = config.campaigns[painPoint] || config.campaigns['general'];\n\nreturn [{\n  json: {\n    ...lead,\n    ...emailData,\n    _campaignId: campaignId,\n    personalized_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "5e66ac66-5e75-4f02-bc09-2d5e91ad1a5b",
+      "name": "Merge AI Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.lemlist.com/api/campaigns/{{ $json._campaignId }}/leads",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"email\": \"{{ $json.email }}\",\n  \"firstName\": \"{{ $json.firstName }}\",\n  \"lastName\": \"{{ $json.lastName }}\",\n  \"companyName\": \"{{ $json.company }}\",\n  \"linkedinUrl\": \"{{ $json.profileUrl }}\",\n  \"headline\": \"{{ $json.headline }}\",\n  \"painPoint\": \"{{ $json.pain_point }}\",\n  \"sourcePost\": \"{{ $json.post_url }}\",\n  \"emailSubjectA\": \"{{ $json.email_subject_a }}\",\n  \"emailBodyA\": \"{{ $json.email_body_a }}\",\n  \"emailSubjectB\": \"{{ $json.email_subject_b }}\",\n  \"emailBodyB\": \"{{ $json.email_body_b }}\",\n  \"emailSubjectC\": \"{{ $json.email_subject_c }}\",\n  \"emailBodyC\": \"{{ $json.email_body_c }}\",\n  \"matchedFeatures\": \"{{ $json.matched_features }}\"\n}",
+        "options": {}
+      },
+      "id": "1510ba06-afb3-41cd-a329-d45f370d0b2c",
+      "name": "Add to Lemlist",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1ZiS7CFj29ib4JVAGLsqBw8gnL7sabV1HSNQlPIDLOV4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "OutreachLog",
+          "mode": "list",
+          "cachedResultName": "OutreachLog"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ $json.email }}",
+            "firstName": "={{ $json.firstName }}",
+            "lastName": "={{ $json.lastName }}",
+            "fullName": "={{ $json.fullName }}",
+            "company": "={{ $json.company }}",
+            "headline": "={{ $json.headline }}",
+            "profileUrl": "={{ $json.profileUrl }}",
+            "pain_point": "={{ $json.pain_point }}",
+            "campaign_id": "={{ $json._campaignId }}",
+            "source_post": "={{ $json.post_url }}",
+            "email_subject_a": "={{ $json.email_subject_a }}",
+            "email_body_a": "={{ $json.email_body_a }}",
+            "email_subject_b": "={{ $json.email_subject_b }}",
+            "email_body_b": "={{ $json.email_body_b }}",
+            "email_subject_c": "={{ $json.email_subject_c }}",
+            "email_body_c": "={{ $json.email_body_c }}",
+            "matched_features": "={{ $json.matched_features }}",
+            "added_at": "={{ $now.toISO() }}",
+            "status": "queued"
+          }
+        },
+        "options": {}
+      },
+      "id": "da9c8275-72a2-4827-a546-a0b19623def2",
+      "name": "Log to OutreachLog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "484e2862-8d50-4961-9446-99cbb7168a19",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        672,
+        80
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read Leads_Raw",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Leads_Raw": {
+      "main": [
+        [
+          {
+            "node": "Read ExistingClients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read ExistingClients": {
+      "main": [
+        [
+          {
+            "node": "Read OutreachLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read OutreachLog": {
+      "main": [
+        [
+          {
+            "node": "Dedupe + Exclude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dedupe + Exclude": {
+      "main": [
+        [
+          {
+            "node": "Has New Leads?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has New Leads?": {
+      "main": [
+        [
+          {
+            "node": "Has Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Email?": {
+      "main": [
+        [
+          {
+            "node": "AI Personalize Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save No-Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Personalize Email",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Personalize Email": {
+      "main": [
+        [
+          {
+            "node": "Merge AI Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge AI Output": {
+      "main": [
+        [
+          {
+            "node": "Add to Lemlist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to Lemlist": {
+      "main": [
+        [
+          {
+            "node": "Log to OutreachLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to OutreachLog": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "def79cfc-c786-4399-9ef1-5c0d25d233f6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "07ccff49d71cc6b20dddb867ba4ad10dc1f2bd4ad81c28a9330420f0a4ac0b51"
+  },
+  "id": "JVpZEP0oWVAzVvgU",
+  "tags": []
+}

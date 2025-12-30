@@ -1,0 +1,839 @@
+{
+  "name": "LinkedIn Workflow 2",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1904,
+        976
+      ],
+      "id": "17001506-125a-449d-98b8-a802aa1f321f",
+      "name": "When clicking ‘Test workflow’"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1yAOahLblL7bEYVjNlC7aWT3HlwjbWVhfOF7NN4ZljTw",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "RawEngagementData",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "877c94d5-d62a-4fce-9fc5-377d4f555cb3",
+      "name": "Read Unprocessed Batches",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -1600,
+        992
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2ed37bb8-2966-42e7-9f3f-8ecf7d4dcb2b",
+              "leftValue": "={{ $json.processed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "e5699184-eedd-4f28-8961-14d13a70e28f",
+              "leftValue": "={{ Number($json.likes_count) + Number($json.comments_count) }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        -1392,
+        1024
+      ],
+      "id": "1ff24bf1-dddf-4af0-b155-6e73982fb9a6",
+      "name": "Filter"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================\n// PARSE, CLEAN, DEDUPE & EXTRACT BASIC INFO\n// ============================================\nconst allLeads = [];\nconst seenProfiles = new Set();\n\nfor (const batch of $input.all()) {\n  const batchData = batch.json;\n  const batchId = batchData.batch_id;\n  const sourceAccount = batchData.account_name;\n  const rowNumber = batchData.row_number;\n  \n  let rawJson;\n  try {\n    rawJson = typeof batchData.raw_json === 'string' \n      ? JSON.parse(batchData.raw_json) \n      : batchData.raw_json;\n  } catch (e) {\n    continue;\n  }\n  \n  // Process LIKES\n  for (const like of (rawJson.likes || [])) {\n    if (!like.profileUrl || !like.name) continue;\n    \n    const profileKey = normalizeProfileUrl(like.profileUrl);\n    if (seenProfiles.has(profileKey)) continue;\n    seenProfiles.add(profileKey);\n    \n    allLeads.push({\n      lead_id: 'LEAD-' + Date.now() + '-' + Math.random().toString(36).substr(2, 6),\n      batch_id: batchId,\n      name: cleanName(like.name),\n      profile_url: like.profileUrl,\n      headline_raw: like.headline || '',\n      engagement_type: 'like',\n      source_account: sourceAccount,\n      post_url: like.postUrl || '',\n      row_number: rowNumber\n    });\n  }\n  \n  // Process COMMENTS\n  for (const comment of (rawJson.comments || [])) {\n    if (!comment.authorProfileUrl || !comment.authorName) continue;\n    \n    const profileKey = normalizeProfileUrl(comment.authorProfileUrl);\n    if (seenProfiles.has(profileKey)) continue;\n    seenProfiles.add(profileKey);\n    \n    allLeads.push({\n      lead_id: 'LEAD-' + Date.now() + '-' + Math.random().toString(36).substr(2, 6),\n      batch_id: batchId,\n      name: cleanName(comment.authorName),\n      profile_url: comment.authorProfileUrl,\n      headline_raw: comment.authorHeadline || '',\n      engagement_type: 'comment',\n      source_account: sourceAccount,\n      post_url: comment.postUrl || '',\n      row_number: rowNumber\n    });\n  }\n}\n\n// ============================================\n// HELPER FUNCTIONS\n// ============================================\nfunction normalizeProfileUrl(url) {\n  if (!url) return '';\n  return url.toLowerCase().split('?')[0].replace(/\\/+$/, '');\n}\n\nfunction cleanName(name) {\n  return (name || '').trim().replace(/\\s+/g, ' ');\n}\n\nconsole.log('Extracted ' + allLeads.length + ' unique leads for enrichment');\nreturn allLeads.map(function(lead) { return { json: lead }; });"
+      },
+      "id": "90082d8a-ab01-4fe9-8085-86deeade1082",
+      "name": "Parse & Extract Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1152,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1yAOahLblL7bEYVjNlC7aWT3HlwjbWVhfOF7NN4ZljTw",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ProcessedLeads",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "07e6fbaf-d55e-462f-ba61-8b2d67485b3a",
+      "name": "Read Existing Leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        352,
+        928
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apimaestro~linkedin-profile-batch-scraper-no-cookies-required/runs?token=YOUR_APIFY_API_TOKEN",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"usernames\": {{ JSON.stringify($json.usernames) }},\n  \"includeEmail\": true\n}",
+        "options": {}
+      },
+      "id": "d132e9bf-adb3-4336-8e39-12cc62358a0c",
+      "name": "Start Profile Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -592,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 300
+      },
+      "id": "db15cd2d-c817-4aed-988d-232b2062dfa4",
+      "name": "Wait for Scraper",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -336,
+        928
+      ],
+      "webhookId": "7260b890-e718-4cec-bae4-0d3a0ae824ad"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Start Profile Scraper').item.json.data.id }}/dataset/items?token=YOUR_APIFY_API_TOKEN",
+        "options": {}
+      },
+      "id": "77e5be2d-511c-446c-93b5-e9a4cb201e95",
+      "name": "Get Scraper Results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -112,
+        928
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================\n// DEDUPE AGAINST EXISTING + WITHIN BATCH\n// ============================================\n\nconst enrichedLeads = $('Match & Merge Results').all().map(item => item.json);\nconst existingLeads = $('Read Existing Leads').all().map(item => item.json);\n\n// Build set of existing profile URLs\nconst existingUrls = new Set();\nfor (const lead of existingLeads) {\n  if (lead.profile_url) {\n    existingUrls.add(normalizeUrl(lead.profile_url));\n  }\n}\n\n// Filter out existing + dedupe within batch\nconst seen = new Map();\n\nfor (const lead of enrichedLeads) {\n  const url = normalizeUrl(lead.profile_url);\n  if (!url) continue;\n  \n  // Skip if already in ProcessedLeads\n  if (existingUrls.has(url)) continue;\n  \n  // Keep latest occurrence within batch\n  seen.set(url, lead);\n}\n\nconst dedupedLeads = Array.from(seen.values());\nconsole.log('Input: ' + enrichedLeads.length + ' enriched, ' + existingLeads.length + ' existing');\nconsole.log('Output: ' + dedupedLeads.length + ' new unique leads');\n\nfunction normalizeUrl(url) {\n  if (!url) return '';\n  return url.toLowerCase().split('?')[0].replace(/\\/+$/, '');\n}\n\nif (dedupedLeads.length === 0) {\n  return [];\n}\n\nreturn dedupedLeads.map(lead => ({ json: lead }));"
+      },
+      "id": "c0bf40ce-81ff-4a22-999f-a20a0912e28f",
+      "name": "Dedupe Current Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        928
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1yAOahLblL7bEYVjNlC7aWT3HlwjbWVhfOF7NN4ZljTw",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ProcessedLeads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $json.lead_id }}",
+            "batch_id": "={{ $json.batch_id }}",
+            "full_name": "={{ $json.full_name }}",
+            "first_name": "={{ $json.first_name }}",
+            "last_name": "={{ $json.last_name }}",
+            "email": "={{ $json.email }}",
+            "company": "={{ $json.company }}",
+            "job_title": "={{ $json.job_title }}",
+            "location": "={{ $json.location }}",
+            "country": "={{ $json.country }}",
+            "profile_url": "={{ $json.profile_url }}",
+            "headline": "={{ $json.headline }}",
+            "follower_count": "={{ $json.follower_count }}",
+            "connection_count": "={{ $json.connection_count }}",
+            "is_open_to_work": "={{ $json.is_open_to_work }}",
+            "engagement_type": "={{ $json.engagement_type }}",
+            "source_account": "={{ $json.source_account }}",
+            "post_url": "={{ $json.post_url }}",
+            "enrichment_status": "={{ $json.enrichment_status }}",
+            "enrichment_source": "={{ $json.enrichment_source }}",
+            "processed_at": "={{ $json.processed_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "batch_id",
+              "displayName": "batch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "full_name",
+              "displayName": "full_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_name",
+              "displayName": "first_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_name",
+              "displayName": "last_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "job_title",
+              "displayName": "job_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "country",
+              "displayName": "country",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "profile_url",
+              "displayName": "profile_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "headline",
+              "displayName": "headline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follower_count",
+              "displayName": "follower_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "connection_count",
+              "displayName": "connection_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "is_open_to_work",
+              "displayName": "is_open_to_work",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "engagement_type",
+              "displayName": "engagement_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_account",
+              "displayName": "source_account",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "post_url",
+              "displayName": "post_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "enrichment_status",
+              "displayName": "enrichment_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "enrichment_source",
+              "displayName": "enrichment_source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e9f570d9-d990-4051-8eca-ab6bac5abe47",
+      "name": "Save to ProcessedLeads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        832,
+        928
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get unique batch IDs from processed leads\nconst leads = $input.all().map(item => item.json);\nconst batchIds = [...new Set(leads.map(l => l.batch_id))];\n\nreturn batchIds.map(batchId => ({\n  json: {\n    batch_id: batchId,\n    processed: 'true',\n    processed_at: new Date().toISOString(),\n    leads_extracted: leads.filter(l => l.batch_id === batchId).length\n  }\n}));"
+      },
+      "id": "962c8c59-d4f2-4060-a860-8b59f3bf2129",
+      "name": "Prepare Batch Update1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        928
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1yAOahLblL7bEYVjNlC7aWT3HlwjbWVhfOF7NN4ZljTw",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "RawEngagementData",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "batch_id": "={{ $json.batch_id }}",
+            "processed": "={{ $json.processed }}",
+            "processed_at": "={{ $json.processed_at }}",
+            "leads_extracted": "={{ $json.leads_extracted }}"
+          },
+          "matchingColumns": [
+            "batch_id"
+          ],
+          "schema": [
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "batch_id",
+              "displayName": "batch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "collected_at",
+              "displayName": "collected_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "account_name",
+              "displayName": "account_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "account_type",
+              "displayName": "account_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "linkedin_url",
+              "displayName": "linkedin_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "profile_id",
+              "displayName": "profile_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "raw_json",
+              "displayName": "raw_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "posts_count",
+              "displayName": "posts_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "likes_count",
+              "displayName": "likes_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "comments_count",
+              "displayName": "comments_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "processed",
+              "displayName": "processed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "leads_extracted",
+              "displayName": "leads_extracted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "7418ad78-0887-4d3d-ad7b-c0050cb959e8",
+      "name": "Mark Batches Processed",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1280,
+        928
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Your Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// AGGREGATE ALL LEADS FOR BATCH API CALL\n// Chunks into batches of 500 (API limit)\nconst BATCH_SIZE = 500;\nconst allLeads = $input.all().map(item => item.json);\n\n// Split into chunks\nconst chunks = [];\nfor (let i = 0; i < allLeads.length; i += BATCH_SIZE) {\n  chunks.push(allLeads.slice(i, i + BATCH_SIZE));\n}\n\nconsole.log(`Total leads: ${allLeads.length}, Split into ${chunks.length} batches`);\n\n// Return one item per chunk\nreturn chunks.map((chunk, index) => {\n  const usernames = chunk.map(lead => lead.profile_url);\n  \n  // Build lookup map for this chunk\n  const leadsMap = {};\n  for (const lead of chunk) {\n    const key = normalizeForMatch(lead.profile_url);\n    leadsMap[key] = lead;\n  }\n  \n  return {\n    json: {\n      batch_number: index + 1,\n      total_batches: chunks.length,\n      total_leads: chunk.length,\n      usernames: usernames,\n      leads_map: leadsMap,\n      leads_array: chunk\n    }\n  };\n});\n\nfunction normalizeForMatch(url) {\n  if (!url) return '';\n  return url.toLowerCase()\n    .replace(/^https?:\\/\\//, '')\n    .replace(/^(www\\.)?linkedin\\.com\\/in\\//, '')\n    .replace(/\\/$/, '')\n    .split('?')[0];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -848,
+        768
+      ],
+      "id": "353d35cb-6386-4d64-9d19-e5927d37a0ef",
+      "name": "Aggregate for Batch"
+    },
+    {
+      "parameters": {
+        "jsCode": "// MATCH BATCH RESULTS TO ORIGINAL LEADS\nconst batchResults = $input.first().json;\nconst aggregatedData = $('Aggregate for Batch').item.json;\nconst leadsArray = aggregatedData.leads_array;\n\n// Handle array response\nconst profiles = Array.isArray(batchResults) ? batchResults : [batchResults];\n\n// Build results map\nconst resultsMap = {};\nfor (const profile of profiles) {\n  if (!profile || !profile.basic_info) continue;\n  const keys = [\n    profile.profileUrl,\n    profile.basic_info.public_identifier,\n    profile.basic_info.profile_url\n  ].filter(Boolean).map(k => normalize(k));\n  for (const key of keys) {\n    resultsMap[key] = profile;\n  }\n}\n\nfunction normalize(url) {\n  if (!url) return '';\n  return url.toLowerCase()\n    .replace(/^https?:\\/\\//, '')\n    .replace(/^(www\\.)?linkedin\\.com\\/in\\//, '')\n    .replace(/\\/$/, '')\n    .split('?')[0];\n}\n\nfunction parseName(name) {\n  const parts = (name || '').trim().split(' ');\n  return { firstName: parts[0] || '', lastName: parts.slice(1).join(' ') || '' };\n}\n\nfunction parseHeadline(h) {\n  if (!h) return { jobTitle: '', company: '' };\n  const atMatch = h.match(/^(.+?)\\s*[@at]\\s*([^|]+)/i);\n  if (atMatch) return { jobTitle: atMatch[1].trim(), company: atMatch[2].trim() };\n  return { jobTitle: h.split('|')[0].trim(), company: '' };\n}\n\nconst enrichedLeads = [];\nlet matchCount = 0;\n\nfor (const lead of leadsArray) {\n  const key = normalize(lead.profile_url);\n  const profile = resultsMap[key];\n  \n  if (profile && profile.basic_info) {\n    matchCount++;\n    const basic = profile.basic_info;\n    const job = (profile.experience || []).find(e => e.is_current) || (profile.experience || [])[0];\n    \n    enrichedLeads.push({\n      lead_id: lead.lead_id,\n      batch_id: lead.batch_id,\n      full_name: basic.fullname || lead.name || '',\n      first_name: basic.first_name || '',\n      last_name: basic.last_name || '',\n      email: basic.email || '',\n      company: basic.current_company || (job ? job.company : ''),\n      job_title: job ? job.title : '',\n      location: basic.location ? basic.location.full : '',\n      country: basic.location ? basic.location.country : '',\n      profile_url: basic.profile_url || lead.profile_url,\n      headline: basic.headline || '',\n      follower_count: basic.follower_count || 0,\n      connection_count: basic.connection_count || 0,\n      is_open_to_work: basic.open_to_work || false,\n      engagement_type: lead.engagement_type,\n      source_account: lead.source_account,\n      post_url: lead.post_url,\n      enrichment_status: 'success',\n      enrichment_source: 'apify_batch',\n      processed_at: new Date().toISOString()\n    });\n  } else {\n    const nameParts = parseName(lead.name);\n    const parsed = parseHeadline(lead.headline_raw);\n    \n    enrichedLeads.push({\n      lead_id: lead.lead_id,\n      batch_id: lead.batch_id,\n      full_name: lead.name || '',\n      first_name: nameParts.firstName,\n      last_name: nameParts.lastName,\n      email: '',\n      company: parsed.company,\n      job_title: parsed.jobTitle,\n      location: '',\n      country: '',\n      profile_url: lead.profile_url,\n      headline: lead.headline_raw || '',\n      follower_count: 0,\n      connection_count: 0,\n      is_open_to_work: false,\n      engagement_type: lead.engagement_type,\n      source_account: lead.source_account,\n      post_url: lead.post_url,\n      enrichment_status: 'failed',\n      enrichment_source: 'headline_parse',\n      processed_at: new Date().toISOString()\n    });\n  }\n}\n\nconsole.log('Matched: ' + matchCount + '/' + leadsArray.length);\nreturn enrichedLeads.map(l => ({ json: l }));"
+      },
+      "id": "29d53937-f521-441d-9611-c8a229af7fc6",
+      "name": "Match & Merge Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        128,
+        928
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Test workflow’": {
+      "main": [
+        [
+          {
+            "node": "Read Unprocessed Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Unprocessed Batches": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Parse & Extract Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Extract Leads": {
+      "main": [
+        [
+          {
+            "node": "Aggregate for Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Leads": {
+      "main": [
+        [
+          {
+            "node": "Dedupe Current Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Profile Scraper": {
+      "main": [
+        [
+          {
+            "node": "Wait for Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Scraper": {
+      "main": [
+        [
+          {
+            "node": "Get Scraper Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Scraper Results": {
+      "main": [
+        [
+          {
+            "node": "Match & Merge Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dedupe Current Batch": {
+      "main": [
+        [
+          {
+            "node": "Save to ProcessedLeads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to ProcessedLeads": {
+      "main": [
+        [
+          {
+            "node": "Prepare Batch Update1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Batch Update1": {
+      "main": [
+        [
+          {
+            "node": "Mark Batches Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match & Merge Results": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate for Batch": {
+      "main": [
+        [
+          {
+            "node": "Start Profile Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "2b4f180c-9c9c-4f0a-9867-579cc0b79cd8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "07ccff49d71cc6b20dddb867ba4ad10dc1f2bd4ad81c28a9330420f0a4ac0b51"
+  },
+  "id": "UVWvbcWd4TtOYohM",
+  "tags": []
+}
